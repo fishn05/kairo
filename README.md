@@ -36,3 +36,9 @@ Run `npm run build` to type-check and build for production.
 Without Supabase settings, the UI uses its local account and saved-run demo. Guest simulation
 is available with or without Supabase. Set `KAIRO_TEST_DATABASE_URL` to a test database
 before running `npm test` to exercise PostgreSQL persistence.
+
+## Simulator share links
+
+The simulator encodes its workload, algorithm, and Round Robin quantum in the page URL.
+Use **Copy link** in the Workload panel to copy the complete draft. Opening the link restores
+the draft; missing or malformed parameters restore the default four-process SRTF workload.
