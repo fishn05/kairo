@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Link2 } from 'lucide-react'
 import type { Algorithm } from '../../../../shared/contracts/simulation'
 import { processColor } from '../../../shared/process-colors'
 import type { FieldErrors, ProcessField, WorkloadDraft } from '../types'
@@ -16,6 +16,9 @@ interface WorkloadPanelProps {
   onQuantumChange: (value: string) => void
   onRun: () => void
   onReset: () => void
+  onCopyLink: () => void
+  copyStatus?: string | null
+  copyError?: string | null
   highlightedProcessId?: string | null
   onHoverProcess?: (processId: string | null) => void
 }
@@ -25,7 +28,8 @@ const field = 'w-full min-w-0 border border-line bg-paper-field px-2 aria-invali
 
 export function WorkloadPanel({
   draft, errors, isRunning, requestError, onProcessChange, onCountChange,
-  onAlgorithmChange, onQuantumChange, onRun, onReset,
+  onAlgorithmChange, onQuantumChange, onRun, onReset, onCopyLink,
+  copyStatus = null, copyError = null,
   highlightedProcessId = null, onHoverProcess,
 }: WorkloadPanelProps) {
   const id = useId()
@@ -35,7 +39,21 @@ export function WorkloadPanel({
     <section aria-labelledby={`${id}-title`} className="border border-line bg-paper px-4 pt-4 pb-5 text-[15px] sm:px-[21px]">
       <div className="flex min-h-9 items-center justify-between gap-2">
         <h2 id={`${id}-title`} className="text-xl leading-6 font-bold uppercase">Workload</h2>
+        <button type="button" onClick={onCopyLink} className={`${secondary} h-9 gap-2 inline-flex items-center`}>
+          <Link2 size={15} aria-hidden="true" />
+          <span>Copy link</span>
+        </button>
       </div>
+      {copyError && (
+        <div role="alert" className="mt-2 border border-accent bg-paper-selected px-3 py-2 text-sm font-bold text-accent">
+          Copy link failed: {copyError}
+        </div>
+      )}
+      {copyStatus && !copyError && (
+        <div aria-live="polite" className="mt-2 border border-line bg-paper-field px-3 py-2 text-sm">
+          {copyStatus}
+        </div>
+      )}
 
       <form noValidate onSubmit={(event) => { event.preventDefault(); onRun() }}>
         <div className="mt-3 flex items-center justify-between gap-2 border-y border-line py-3.5">
