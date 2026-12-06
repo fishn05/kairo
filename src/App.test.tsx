@@ -89,6 +89,10 @@ describe('account actions with the saved-run API client', () => {
     expect(await screen.findByTestId('avg-turnaround')).toHaveTextContent('5.75')
     expect(screen.getByLabelText('Algorithm')).toHaveValue('fcfs')
     expect(paths).toEqual(['/api/runs', `/api/runs/${snapshot.runId}`])
+    const navigation = within(screen.getByRole('navigation', { name: 'Primary' }))
+    expect(navigation.getByRole('link', { name: 'Simulator' })).toHaveAttribute('aria-current', 'page')
+    expect(navigation.getByRole('link', { name: 'Learn' })).toBeVisible()
+    expect(navigation.getByRole('link', { name: 'History' })).toBeVisible()
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByText('No run yet')).toBeInTheDocument()
@@ -126,4 +130,27 @@ describe('account actions with the saved-run API client', () => {
       password: 'new-password',
     })
   })
+})
+
+it('opens Learn from the guest header, switches the example, and returns from an article', async () => {
+  const user = userEvent.setup()
+  renderWithAuth('/')
+  const navigation = within(screen.getByRole('navigation', { name: 'Primary' }))
+  await user.click(navigation.getByRole('link', { name: 'Learn' }))
+  expect(navigation.getByRole('link', { name: 'Learn' })).toHaveAttribute('aria-current', 'page')
+  const workload = () => screen.getByRole('table', { name: 'Worked example workload' }).textContent
+  const originalWorkload = workload()
+  expect(screen.getByLabelText('P1 0–7')).toBeInTheDocument()
+
+  await user.selectOptions(screen.getByLabelText('Algorithm'), 'srtf')
+  expect(workload()).toBe(originalWorkload)
+  expect(screen.getByLabelText('P1 0–1')).toBeInTheDocument()
+  expect(screen.getByLabelText('P2 1–2')).toBeInTheDocument()
+  await user.click(screen.getByRole('link', { name: 'Round Robin' }))
+
+  expect(screen.getByRole('heading', { name: 'Round Robin', level: 1 })).toBeVisible()
+  expect(navigation.getByRole('link', { name: 'Learn' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByText('Time quantum of 2 units')).toBeVisible()
+  await user.click(screen.getByRole('link', { name: 'Back to Learn' }))
+  expect(screen.getByLabelText('Algorithm')).toHaveValue('srtf')
 })

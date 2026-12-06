@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSavedRunsHttpClient, SAMPLE_SAVED_RUNS, toSavedRunSummary } from './api'
+import { createSavedRunsHttpClient, createStubSavedRunsClient, SAMPLE_SAVED_RUNS, toSavedRunSummary } from './api'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -105,4 +105,73 @@ describe('createSavedRunsHttpClient caching', () => {
     await client.list()
     expect(fetchMock).toHaveBeenCalledTimes(4)
   })
+
+  it('checks the current session before returning a cached list or snapshot', async () => {
+    const [first] = SAMPLE_SAVED_RUNS
+    let token = 'account-a'
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit) => {
+      const isOwner = new Headers(init.headers).get('Authorization') === 'Bearer account-a'
+      if (path === '/api/runs') {
+        return Response.json({ runs: isOwner ? [toSavedRunSummary(first)] : [] })
+      }
+      return isOwner ? Response.json(first) : Response.json({ message: 'Run not found.' }, { status: 404 })
+    }))
+
+    const client = createSavedRunsHttpClient(async () => token)
+    expect(await client.list()).toEqual([toSavedRunSummary(first)])
+    expect(await client.get(first.runId)).toEqual(first)
+
+    token = 'account-b'
+    expect(await client.list()).toEqual([])
+    await expect(client.get(first.runId)).rejects.toThrow('Run not found.')
+    await expect(client.delete(first.runId)).rejects.toThrow('Run not found.')
+  })
+
+  it('keeps requests from a previous session out of the next session cache', async () => {
+    const [first] = SAMPLE_SAVED_RUNS
+    let token = 'account-a'
+    let finishList!: (response: Response) => void
+    let finishGet!: (response: Response) => void
+    const oldList = new Promise<Response>((resolve) => { finishList = resolve })
+    const oldGet = new Promise<Response>((resolve) => { finishGet = resolve })
+    const fetchMock = vi.fn((path: string, init: RequestInit) => {
+      const isOwner = new Headers(init.headers).get('Authorization') === 'Bearer account-a'
+      if (path === '/api/runs') {
+        return isOwner ? oldList : Promise.resolve(Response.json({ runs: [] }))
+      }
+      return isOwner ? oldGet : Promise.resolve(Response.json({ message: 'Run not found.' }, { status: 404 }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const client = createSavedRunsHttpClient(async () => token)
+    const previousList = client.list()
+    const previousGet = client.get(first.runId)
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+
+    client.clearCache?.()
+    token = 'account-b'
+    expect(await client.list()).toEqual([])
+    finishList(Response.json({ runs: [toSavedRunSummary(first)] }))
+    finishGet(Response.json(first))
+    expect(await previousList).toEqual([toSavedRunSummary(first)])
+    expect(await previousGet).toEqual(first)
+
+    expect(await client.list()).toEqual([])
+    await expect(client.get(first.runId)).rejects.toThrow('Run not found.')
+  })
+})
+
+it('reopens a locally saved SRTF run for its owner only', async () => {
+  const [example] = SAMPLE_SAVED_RUNS
+  let ownerId = 'account-a'
+  const client = createStubSavedRunsClient([], async () => ownerId)
+  const saved = await client.save(example.request, 'srtf-retry')
+
+  expect((await client.get(saved.runId)).response).toEqual(example.response)
+  ownerId = 'account-b'
+  expect(await client.list()).toEqual([])
+  await expect(client.get(saved.runId)).rejects.toThrow('was not found.')
+  await expect(client.delete(saved.runId)).rejects.toThrow('was not found.')
+  ownerId = 'account-a'
+  expect(await client.get(saved.runId)).toEqual(saved)
 })

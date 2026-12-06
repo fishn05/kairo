@@ -10,22 +10,11 @@ import { SignUpPage } from './features/account/SignUpPage'
 import type { AuthClient, PendingResumeAction } from './features/account/types'
 import { ComparePage } from './features/compare/ComparePage'
 import { HistoryPage } from './features/history/HistoryPage'
-import { createSavedRunsHttpClient, defaultSavedRunsClient, type SavedRunsClient } from './features/history/api'
+import { createSavedRunsHttpClient, createStubSavedRunsClient, type SavedRunsClient } from './features/history/api'
+import { AlgorithmArticlePage } from './features/learn/AlgorithmArticlePage'
+import { LearnPage } from './features/learn/LearnPage'
 import { SimulatorPage } from './features/simulator/SimulatorPage'
 import { PageShell } from './shared/components/PageShell'
-
-function LearnPlaceholder() {
-  return (
-    <main className="mx-auto max-w-3xl py-10 font-mono text-ink">
-      <section className="border border-line bg-paper p-6 sm:p-8">
-        <h1 className="text-3xl leading-none font-bold tracking-tight uppercase sm:text-4xl">
-          Learn
-        </h1>
-        <p className="mt-4 text-[15px] text-muted">Work in progress.</p>
-      </section>
-    </main>
-  )
-}
 
 function PageTransition({ animate, children }: { animate: boolean; children: ReactNode }) {
   const springReduced = useReducedMotion()
@@ -82,8 +71,8 @@ function AppRoutes({ savedRunsClient, requireRecoveryLink }: { savedRunsClient: 
         <Routes location={location}>
         <Route path="/" element={<SimulatorPage savedRunsClient={savedRunsClient} />} />
         <Route path="/compare" element={<ComparePage />} />
-        <Route path="/learn" element={<LearnPlaceholder />} />
-        <Route path="/learn/*" element={<LearnPlaceholder />} />
+        <Route path="/learn" element={<LearnPage />} />
+        <Route path="/learn/:algorithm" element={<AlgorithmArticlePage />} />
         <Route
           path="/history"
           element={
@@ -147,7 +136,9 @@ function AppRoutes({ savedRunsClient, requireRecoveryLink }: { savedRunsClient: 
 export default function App({ authClient = defaultAuthClient }: { authClient?: AuthClient }) {
   const savedRunsClient = useMemo(() => {
     const getAccessToken = authClient.getAccessToken?.bind(authClient)
-    return getAccessToken ? createSavedRunsHttpClient(getAccessToken) : defaultSavedRunsClient
+    return getAccessToken
+      ? createSavedRunsHttpClient(getAccessToken)
+      : createStubSavedRunsClient(undefined, async () => (await authClient.getSession())?.id ?? null)
   }, [authClient])
 
   return (
