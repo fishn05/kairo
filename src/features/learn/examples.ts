@@ -1,0 +1,63 @@
+export const workload = [
+  { id: 'P1', arrival: 0, burst: 7, priority: 3 },
+  { id: 'P2', arrival: 1, burst: 4, priority: 4 },
+  { id: 'P3', arrival: 2, burst: 2, priority: 2 },
+  { id: 'P4', arrival: 3, burst: 3, priority: 1 },
+]
+
+export const examples = [
+  {
+    slug: 'fcfs',
+    summary: 'Runs processes in the order they arrive.',
+    watch: 'A long process at the front can keep several short processes waiting. Here P3 needs only two units but waits until time 11.',
+    name: 'First Come, First Served (FCFS)',
+    rule: 'Dispatch the earliest arrival and let it finish. Simultaneous arrivals enter in workload order.',
+    explanation: 'P1 arrives first and holds the CPU for seven units. By time 7 all three other processes are waiting. They run in arrival order, so P3 waits behind P2 despite its shorter burst.',
+    slices: [[1,7], [2,11], [3,13], [4,16]],
+  },
+  {
+    slug: 'sjf',
+    summary: 'Runs the ready process with the shortest burst.',
+    watch: 'The choice uses only processes that are ready. A short job arriving just after dispatch still waits for the running job to finish.',
+    name: 'Shortest Job First (SJF)',
+    rule: 'When the CPU becomes free, dispatch the ready process with the shortest burst. Break equal bursts by earlier arrival, then workload order.',
+    explanation: 'Only P1 is ready at time 0. It finishes at time 7 because SJF is non-preemptive. Among the waiting processes, P3 needs two units, P4 needs three, and P2 needs four.',
+    slices: [[1,7], [3,9], [4,12], [2,16]],
+  },
+  {
+    slug: 'srtf',
+    summary: 'Runs the process with the least time left and can interrupt a running process.',
+    watch: 'Compare remaining time at each arrival. Using the original burst after a process resumes can change the dispatch decision.',
+    name: 'Shortest Remaining Time First (SRTF)',
+    rule: 'Select the ready process with the least work remaining. A strictly shorter arrival can interrupt the running process. Resolve equal remaining times by earlier arrival, then workload order.',
+    explanation: 'At time 1, P2 needs four units and P1 still needs six. At time 2, P3 needs two and P2 still needs three. When P3 finishes at time 4, P2 and P4 each need three units. P2 arrived first, so it resumes before P4.',
+    slices: [[1,1], [2,2], [3,4], [2,7], [4,10], [1,16]],
+  },
+  {
+    slug: 'priority',
+    summary: 'Chooses the highest-priority process when the CPU becomes free.',
+    watch: 'A smaller number means higher priority. P4 has the highest priority, yet waits for P1 to finish.',
+    name: 'Non-preemptive priority',
+    rule: 'At each completion, dispatch the ready process with the smallest priority number. Resolve equal priorities by earlier arrival, then workload order.',
+    explanation: 'P1 keeps the CPU until time 7. The waiting processes then run in priority order: P4 (1), P3 (2), and P2 (4).',
+    slices: [[1,7], [4,10], [3,12], [2,16]],
+  },
+  {
+    slug: 'round-robin',
+    summary: 'Shares the CPU in turns of up to two time units.',
+    watch: 'The order at a slice boundary matters. At time 2, P3 enters the queue before P1 returns to it.',
+    name: 'Round Robin',
+    rule: 'Dispatch from the front of the ready queue for at most two units (quantum = 2). Simultaneous arrivals enter in workload order. At a slice boundary, queue new arrivals before requeuing the unfinished process.',
+    explanation: 'When P1 uses its first slice, P2 is already waiting and P3 arrives exactly at time 2. Both go ahead of P1. P4 arrives during the next slice. Near the end, P4 needs only one more unit, so P1 resumes at time 15.',
+    slices: [[1,2], [2,4], [3,6], [1,8], [4,10], [2,12], [1,14], [4,15], [1,16]],
+  },
+  {
+    slug: 'preemptive-priority',
+    summary: 'Interrupts the running process when a higher-priority process arrives.',
+    watch: 'A stream of higher-priority arrivals can delay lower-priority work. P2 is ready at time 1 but first runs at time 12.',
+    name: 'Preemptive priority',
+    rule: 'A ready process with a smaller priority number interrupts a lower-priority process. Equal priorities use earlier arrival, then workload order.',
+    explanation: 'P2 has lower priority than P1 and waits. P3 interrupts P1 at time 2, then P4 interrupts P3 at time 3. After P4 finishes, P3 completes its last unit, P1 finishes its remaining five, and P2 runs last.',
+    slices: [[1,2], [3,3], [4,6], [3,7], [1,12], [2,16]],
+  },
+]
