@@ -10,9 +10,8 @@ import { SignUpPage } from './features/account/SignUpPage'
 import type { AuthClient, PendingResumeAction } from './features/account/types'
 import { ComparePage } from './features/compare/ComparePage'
 import { HistoryPage } from './features/history/HistoryPage'
-import { createSavedRunsHttpClient, createStubSavedRunsClient, type SavedRunsClient } from './features/history/api'
-import { AlgorithmArticlePage } from './features/learn/AlgorithmArticlePage'
 import { LearnPage } from './features/learn/LearnPage'
+import { createSavedRunsHttpClient, defaultSavedRunsClient, type SavedRunsClient } from './features/history/api'
 import { SimulatorPage } from './features/simulator/SimulatorPage'
 import { PageShell } from './shared/components/PageShell'
 
@@ -72,7 +71,6 @@ function AppRoutes({ savedRunsClient, requireRecoveryLink }: { savedRunsClient: 
         <Route path="/" element={<SimulatorPage savedRunsClient={savedRunsClient} />} />
         <Route path="/compare" element={<ComparePage />} />
         <Route path="/learn" element={<LearnPage />} />
-        <Route path="/learn/:algorithm" element={<AlgorithmArticlePage />} />
         <Route
           path="/history"
           element={
