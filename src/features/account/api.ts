@@ -20,7 +20,7 @@ function deriveUser(email: string): AuthUser {
   const normalized = normalizeEmail(email)
   const localPart = normalized.split('@')[0] || 'user'
   return {
-    id: `stub-${localPart}`,
+    id: `stub-${normalized}`,
     email: normalized,
     name: localPart,
   }
