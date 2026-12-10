@@ -234,7 +234,8 @@ describe('SimulatorPage integration', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     renderSimulator()
 
-    await user.selectOptions(screen.getByLabelText('Algorithm'), 'rr')
+    await user.click(screen.getByRole('combobox', { name: 'Algorithm' }))
+    await user.click(screen.getByRole('option', { name: /Round Robin/i }))
     await user.clear(screen.getByLabelText('Time quantum'))
     await user.type(screen.getByLabelText('Time quantum'), '3')
     await user.click(screen.getByRole('button', { name: 'Copy link' }))
@@ -247,13 +248,13 @@ describe('SimulatorPage integration', () => {
 
     cleanup()
     renderSimulator([copiedUrl.pathname + copiedUrl.search])
-    expect(screen.getByLabelText('Algorithm')).toHaveValue('rr')
+    expect(screen.getByRole('combobox', { name: 'Algorithm' })).toHaveAttribute('data-value', 'rr')
     expect(screen.getByLabelText('Time quantum')).toHaveValue('3')
   })
 
   it('shows malformed URL data by falling back to the default SRTF workload', () => {
     renderSimulator(['/?algorithm=rr&quantum=3&processes=-1:0:1'])
-    expect(screen.getByLabelText('Algorithm')).toHaveValue('srtf')
+    expect(screen.getByRole('combobox', { name: 'Algorithm' })).toHaveAttribute('data-value', 'srtf')
     expect(screen.getByLabelText('P1 Arrival')).toHaveValue('2')
   })
 
