@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -50,6 +50,28 @@ function renderSimulator(
 }
 
 describe('SimulatorPage integration', () => {
+  it('synchronizes the SRTF decision log, playhead and live CPU status', async () => {
+    const user = userEvent.setup()
+    renderSimulator()
+    await user.click(screen.getByRole('button', { name: 'Run simulation' }))
+    const log = within(await screen.findByRole('region', { name: 'Scheduling decision log' }))
+    const rows = log.getAllByRole('button')
+    expect(rows.map(row => row.textContent)).toEqual([
+      't = 0Idle (0–2)', 't = 2P1 arrives · P1 starts (2–4)',
+      't = 4P2 arrives · P2 preempts P1 (4–6)', 't = 5P3 arrives',
+      't = 6P2 completes · P1 resumes (6–10)', 't = 10P1 completes · P3 starts (10–14)',
+      't = 14P3 completes · Idle (14–16)', 't = 16P4 arrives · P4 starts (16–18)',
+      't = 18P4 completes',
+    ])
+    await user.click(rows[1])
+    await user.click(screen.getByRole('button', { name: 'Step forward' }))
+    await user.click(screen.getByRole('button', { name: 'Step forward' }))
+    expect(log.getAllByRole('button', { current: 'time' })).toEqual([rows[2]])
+    await user.click(rows[5])
+    expect(screen.getByTestId('playback-time')).toHaveTextContent('t = 10 / 18')
+    expect(screen.getByTestId('live-status-panels')).toHaveTextContent(/On CPUP3/)
+  })
+
   it('hides docked workload during running playback and restores it with results and exports when completed', async () => {
     const user = userEvent.setup()
     renderSimulator()
@@ -96,7 +118,8 @@ describe('SimulatorPage integration', () => {
     })
 
     // Edit draft algorithm after run completed
-    await user.selectOptions(screen.getByLabelText('Algorithm'), 'fcfs')
+    await user.click(screen.getByRole('combobox', { name: 'Algorithm' }))
+    await user.click(screen.getByRole('option', { name: /First-Come, First-Served/i }))
     await user.click(screen.getByRole('button', { name: 'Compare' }))
 
     expect(screen.getByTestId('compare-probe')).toHaveTextContent('srtf:4')
@@ -120,10 +143,11 @@ describe('SimulatorPage integration', () => {
     const runSimulation = vi.fn(async (request: SimulationRequest) => simulate(request))
     runSimulation.mockRejectedValueOnce(new Error('Offline'))
     renderSimulator(['/'], null, runSimulation)
-    await user.selectOptions(screen.getByLabelText('Algorithm'), 'fcfs')
+    await user.click(screen.getByRole('combobox', { name: 'Algorithm' }))
+    await user.click(screen.getByRole('option', { name: /First-Come, First-Served/i }))
     await user.click(screen.getByRole('button', { name: 'Run simulation' }))
     expect(await screen.findByText('The run could not start. Try again.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Algorithm')).toHaveValue('fcfs')
+    expect(screen.getByRole('combobox', { name: 'Algorithm' })).toHaveAttribute('data-value', 'fcfs')
     expect(runSimulation).toHaveBeenCalledTimes(1)
 
     await user.click(screen.getByRole('button', { name: 'Retry' }))
@@ -202,5 +226,51 @@ describe('SimulatorPage integration', () => {
     expect(screen.getByTestId('avg-waiting')).toHaveTextContent(
       SRTF_FIXTURE.response.averages.waitingTime.toFixed(2),
     )
+  })
+
+  it('copies and restores a Round Robin link including quantum', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    renderSimulator()
+
+    await user.click(screen.getByRole('combobox', { name: 'Algorithm' }))
+    await user.click(screen.getByRole('option', { name: /Round Robin/i }))
+    await user.clear(screen.getByLabelText('Time quantum'))
+    await user.type(screen.getByLabelText('Time quantum'), '3')
+    await user.click(screen.getByRole('button', { name: 'Copy link' }))
+
+    expect(await screen.findByText('Link copied to clipboard.')).toBeInTheDocument()
+    const copiedUrl = new URL(writeText.mock.calls[0][0])
+    expect(copiedUrl.searchParams.get('algorithm')).toBe('rr')
+    expect(copiedUrl.searchParams.get('quantum')).toBe('3')
+    expect(copiedUrl.searchParams.get('processes')).toContain(':')
+
+    cleanup()
+    renderSimulator([copiedUrl.pathname + copiedUrl.search])
+    expect(screen.getByRole('combobox', { name: 'Algorithm' })).toHaveAttribute('data-value', 'rr')
+    expect(screen.getByLabelText('Time quantum')).toHaveValue('3')
+  })
+
+  it('shows malformed URL data by falling back to the default SRTF workload', () => {
+    renderSimulator(['/?algorithm=rr&quantum=3&processes=-1:0:1'])
+    expect(screen.getByRole('combobox', { name: 'Algorithm' })).toHaveAttribute('data-value', 'srtf')
+    expect(screen.getByLabelText('P1 Arrival')).toHaveValue('2')
+  })
+
+  it('allows retry after Copy link clipboard rejection', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn()
+      .mockRejectedValueOnce(new Error('Clipboard permission denied'))
+      .mockResolvedValueOnce(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    renderSimulator()
+
+    await user.click(screen.getByRole('button', { name: 'Copy link' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Copy link failed: Clipboard permission denied')
+
+    await user.click(screen.getByRole('button', { name: 'Copy link' }))
+    expect(await screen.findByText('Link copied to clipboard.')).toBeInTheDocument()
+    expect(writeText).toHaveBeenCalledTimes(2)
   })
 })

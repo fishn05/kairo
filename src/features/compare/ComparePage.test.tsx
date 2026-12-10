@@ -39,7 +39,7 @@ if (!window.matchMedia) {
   })
 }
 
-const ALL_ALGORITHMS = ['fcfs', 'sjf', 'srtf', 'priority', 'rr', 'preemptive-priority']
+const ALL_ALGORITHMS = ['fcfs', 'sjf', 'priority', 'srtf', 'rr', 'preemptive-priority']
 
 describe('ComparePage', () => {
   it('shows SRTF (5.25 / 1.75) and FCFS (5.75 / 2.25) averages for the 4-process sample workload', async () => {
@@ -52,24 +52,36 @@ describe('ComparePage', () => {
       expect(screen.getByTestId('compare-right-avg-waiting')).toHaveTextContent('2.25')
     })
 
-    const leftSelect = screen.getByTestId('compare-left-algorithm') as HTMLSelectElement
-    const rightSelect = screen.getByTestId('compare-right-algorithm') as HTMLSelectElement
-    expect(leftSelect.value).toBe('srtf')
-    expect(rightSelect.value).toBe('fcfs')
+    const leftSelect = screen.getByTestId('compare-left-algorithm')
+    const rightSelect = screen.getByTestId('compare-right-algorithm')
+    expect(leftSelect).toHaveAttribute('data-value', 'srtf')
+    expect(rightSelect).toHaveAttribute('data-value', 'fcfs')
   })
 
   it('offers all 6 scheduling algorithms in both selectors', async () => {
+    const user = userEvent.setup()
     render(<ComparePage initialRequest={SRTF_FIXTURE.request} />)
 
     const leftSelect = screen.getByTestId('compare-left-algorithm')
     const rightSelect = screen.getByTestId('compare-right-algorithm')
 
     for (const select of [leftSelect, rightSelect]) {
-      const optionValues = within(select)
+      await user.click(select)
+      const listbox = screen.getByRole('listbox')
+      const groups = within(listbox).getAllByRole('group')
+      expect(groups.map((group) => group.querySelector('span')?.textContent)).toEqual([
+        'Non-preemptive',
+        'Preemptive',
+      ])
+      const optionValues = within(listbox)
         .getAllByRole('option')
-        .map((opt) => (opt as HTMLOptionElement).value)
+        .map((opt) => opt.getAttribute('data-value'))
       expect(optionValues).toEqual(ALL_ALGORITHMS)
+      await user.keyboard('{Escape}')
     }
+
+    expect(screen.getByTestId('compare-left-preemption-badge')).toHaveTextContent('Preemptive')
+    expect(screen.getByTestId('compare-right-preemption-badge')).toHaveTextContent('Non-preemptive')
 
     await waitFor(() => {
       expect(screen.getByTestId('compare-left-avg-turnaround')).toHaveTextContent('5.25')
@@ -97,7 +109,8 @@ describe('ComparePage', () => {
 
     // Change only the right side to Round Robin
     const rightSelect = screen.getByTestId('compare-right-algorithm')
-    await user.selectOptions(rightSelect, 'rr')
+    await user.click(rightSelect)
+    await user.click(screen.getByRole('option', { name: /Round Robin/i }))
 
     await waitFor(() => {
       expect(spyClient).toHaveBeenCalledTimes(3)
@@ -109,7 +122,7 @@ describe('ComparePage', () => {
     })
 
     // Left side remains SRTF and untouched
-    expect((screen.getByTestId('compare-left-algorithm') as HTMLSelectElement).value).toBe('srtf')
+    expect(screen.getByTestId('compare-left-algorithm')).toHaveAttribute('data-value', 'srtf')
     expect(within(leftPanel).getByTestId('compare-left-avg-turnaround')).toHaveTextContent(
       leftTurnaroundBefore!,
     )
@@ -138,8 +151,8 @@ describe('ComparePage', () => {
       expect(screen.getByTestId('compare-right-avg-turnaround')).toHaveTextContent('5.25')
     })
 
-    expect((screen.getByTestId('compare-left-algorithm') as HTMLSelectElement).value).toBe('fcfs')
-    expect((screen.getByTestId('compare-right-algorithm') as HTMLSelectElement).value).toBe('srtf')
+    expect(screen.getByTestId('compare-left-algorithm')).toHaveAttribute('data-value', 'fcfs')
+    expect(screen.getByTestId('compare-right-algorithm')).toHaveAttribute('data-value', 'srtf')
     expect(screen.getByRole('link', { name: /back to simulator/i })).toHaveAttribute('href', '/')
   })
 

@@ -12,7 +12,7 @@ import { WorkloadPanel } from './components/WorkloadPanel'
 import { usePlayback } from './hooks/usePlayback'
 import { type RunSimulation, useSimulation } from './hooks/useSimulation'
 import type { WorkloadDraft } from './types'
-import { createProcess, defaultWorkload, processFields, PROCESS_LIMITS, processPath } from './workload'
+import { createProcess, decodeWorkload, defaultWorkload, encodeWorkload, processFields, PROCESS_LIMITS, processPath } from './workload'
 
 export interface SimulatorPageProps {
   runSimulation?: RunSimulation<SimulationResponse>
@@ -76,6 +76,7 @@ function RouterSimulatorPage(props: SimulatorDependencies) {
       {...props}
       key={state?.savedRunOwner && user?.id}
       locationState={ownsSnapshot ? state : null}
+      initialSearch={location.search}
       onNavigate={(to, options) => navigate(to, options)}
     />
   )
@@ -85,17 +86,24 @@ function SimulatorPageContent({
   runSimulation,
   savedRunsClient,
   locationState = null,
+  initialSearch = '',
   onNavigate,
 }: SimulatorDependencies & {
   locationState?: SimulatorLocationState | null
+  initialSearch?: string
   onNavigate?: (to: string, options?: { state?: unknown; replace?: boolean }) => void
 }) {
-  const [draft, setDraft] = useState(defaultWorkload)
+  const [draft, setDraft] = useState(() => {
+    if (locationState?.savedRun) return requestToDraft(locationState.savedRun.request)
+    return decodeWorkload(new URLSearchParams(initialSearch)) ?? defaultWorkload()
+  })
   const [loadedSnapshot, setLoadedSnapshot] = useState<SubmittedRun | null>(null)
   const [chartMode, setChartMode] = useState<'compact' | 'expanded'>('compact')
   const [highlightedProcessId, setHighlightedProcessId] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [copyStatus, setCopyStatus] = useState<string | null>(null)
+  const [copyError, setCopyError] = useState<string | null>(null)
 
   const { status: authStatus, setPendingAction } = useAuth()
   const chartRef = useRef<HTMLDivElement>(null)
@@ -199,6 +207,23 @@ function SimulatorPageContent({
     setDraft(defaultWorkload())
   }
 
+  async function handleCopyLink() {
+    setCopyStatus(null)
+    setCopyError(null)
+    try {
+      const url = new URL(window.location.href)
+      url.search = encodeWorkload(draft).toString()
+      url.hash = ''
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+        throw new Error('Clipboard access is unavailable')
+      }
+      await navigator.clipboard.writeText(url.href)
+      setCopyStatus('Link copied to clipboard.')
+    } catch (err) {
+      setCopyError(err instanceof Error ? err.message : 'Unable to copy link.')
+    }
+  }
+
   function handleCompare() {
     if (!activeRun || !onNavigate) return
     onNavigate('/compare', { state: { request: activeRun.request } })
@@ -248,6 +273,9 @@ function SimulatorPageContent({
       }}
       onRun={handleRun}
       onReset={handleReset}
+      onCopyLink={() => { void handleCopyLink() }}
+      copyStatus={copyStatus}
+      copyError={copyError}
       highlightedProcessId={highlightedProcessId}
       onHoverProcess={setHighlightedProcessId}
     />

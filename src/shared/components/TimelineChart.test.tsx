@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TimelineBlock } from '../../../shared/contracts/simulation'
 import { TimelineChart } from './TimelineChart'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 const srtfTimeline: TimelineBlock[] = [
   { processId: null, start: 0, end: 2 },
@@ -18,6 +21,41 @@ const srtfTimeline: TimelineBlock[] = [
 ]
 
 describe('TimelineChart', () => {
+  it('keeps the timeline readable on narrow screens with a horizontally scrollable plot', () => {
+    render(<TimelineChart timeline={srtfTimeline} />)
+
+    expect(screen.getByTestId('timeline-chart')).toHaveClass('overflow-x-auto')
+    expect(screen.getByTestId('timeline-chart-content')).toHaveClass('min-w-[36rem]', 'sm:min-w-0')
+  })
+
+  it('scrolls the plot to follow the playhead when the chart overflows', () => {
+    const { rerender } = render(
+      <TimelineChart timeline={srtfTimeline} playhead={0} maxTime={18} />,
+    )
+    const viewport = screen.getByTestId('timeline-chart')
+    const tracks = screen.getByTestId('timeline-tracks')
+    Object.defineProperties(viewport, {
+      clientWidth: { configurable: true, value: 240 },
+      scrollWidth: { configurable: true, value: 576 },
+    })
+    vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 240,
+      width: 240,
+    } as DOMRect)
+    vi.spyOn(tracks, 'getBoundingClientRect').mockReturnValue({
+      left: 64,
+      right: 464,
+      width: 400,
+    } as DOMRect)
+    const scrollTo = vi.fn()
+    Object.defineProperty(viewport, 'scrollTo', { configurable: true, value: scrollTo })
+
+    rerender(<TimelineChart timeline={srtfTimeline} playhead={9} maxTime={18} />)
+
+    expect(scrollTo).toHaveBeenCalledWith({ left: 96, behavior: 'auto' })
+  })
+
   it('renders a single CPU row in compact mode with proportional block widths and explicit Idle intervals', () => {
     render(<TimelineChart timeline={srtfTimeline} mode="compact" />)
 
@@ -102,12 +140,46 @@ describe('TimelineChart', () => {
     ).toEqual(['P1@10', 'P2@6', 'P3@14', 'P4@18'])
   })
 
+  it('keeps long timelines wide enough to scroll without compressing second ticks', () => {
+    const longTimeline: TimelineBlock[] = [{ processId: 'P1', start: 0, end: 30 }]
+    const onSeek = vi.fn()
+    const { rerender } = render(
+      <TimelineChart timeline={longTimeline} mode="compact" onSeek={onSeek} />,
+    )
+
+    const scrollRegion = screen.getByRole('region', {
+      name: 'Timeline chart, scroll horizontally to view all time values',
+    })
+    expect(scrollRegion).toHaveClass('overflow-x-auto')
+    expect(screen.getByTestId('timeline-chart-content').style.minWidth).toBe('max(100%, 1296px)')
+    expect(screen.getByTestId('timeline-scale')).toHaveTextContent('30')
+    expect(screen.getAllByRole('button')).toHaveLength(31)
+
+    rerender(<TimelineChart timeline={longTimeline} mode="expanded" onSeek={onSeek} />)
+    expect(screen.getByTestId('timeline-chart-content').style.minWidth).toBe('max(100%, 1296px)')
+    expect(screen.getByTestId('timeline-scale')).toHaveTextContent('30')
+  })
+
   it('calls onSeek with the tick time when clicking a second tick', () => {
     const onSeek = vi.fn()
     render(<TimelineChart timeline={srtfTimeline} onSeek={onSeek} />)
 
     fireEvent.click(screen.getByRole('button', { name: '6' }))
     expect(onSeek).toHaveBeenCalledWith(6)
+  })
+
+  it('supports keyboard seeking from the timeline tracks', () => {
+    const onSeek = vi.fn()
+    render(<TimelineChart timeline={srtfTimeline} onSeek={onSeek} playhead={6} />)
+
+    const tracks = screen.getByRole('group', {
+      name: 'Timeline tracks; use arrow keys to seek',
+    })
+    fireEvent.keyDown(tracks, { key: 'ArrowRight' })
+    fireEvent.keyDown(tracks, { key: 'Home' })
+    fireEvent.keyDown(tracks, { key: 'End' })
+
+    expect(onSeek.mock.calls).toEqual([[7], [0], [18]])
   })
 
   it('calls onHoverProcess on block hover and highlights matching blocks while dimming others', () => {

@@ -57,7 +57,8 @@ describe('account actions with the saved-run API client', () => {
     renderWithAuth('/')
     await user.click(screen.getByRole('button', { name: 'Run simulation' }))
     await user.click(await screen.findByRole('button', { name: 'Skip to end' }))
-    await user.selectOptions(screen.getByLabelText('Algorithm'), 'fcfs')
+    await user.click(screen.getByRole('combobox', { name: 'Algorithm' }))
+    await user.click(screen.getByRole('option', { name: /First-Come, First-Served/i }))
     await user.click(screen.getByRole('button', { name: 'Save run' }))
     await signIn(user)
 
@@ -87,7 +88,7 @@ describe('account actions with the saved-run API client', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Open in simulator' }))
     expect(await screen.findByTestId('avg-turnaround')).toHaveTextContent('5.75')
-    expect(screen.getByLabelText('Algorithm')).toHaveValue('fcfs')
+    expect(screen.getByRole('combobox', { name: 'Algorithm' })).toHaveAttribute('data-value', 'fcfs')
     expect(paths).toEqual(['/api/runs', `/api/runs/${snapshot.runId}`])
     const navigation = within(screen.getByRole('navigation', { name: 'Primary' }))
     expect(navigation.getByRole('link', { name: 'Simulator' })).toHaveAttribute('aria-current', 'page')
@@ -96,7 +97,7 @@ describe('account actions with the saved-run API client', () => {
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByText('No run yet')).toBeInTheDocument()
-    expect(screen.getByLabelText('Algorithm')).toHaveValue('srtf')
+    expect(screen.getByRole('combobox', { name: 'Algorithm' })).toHaveAttribute('data-value', 'srtf')
   })
 
   it('tells users to confirm their email when signup returns no session', async () => {

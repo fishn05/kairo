@@ -150,7 +150,7 @@ export function HistoryPage({
     : 0
 
   return (
-    <section aria-labelledby={`${id}-title`} className="space-y-4 text-[15px]">
+    <section aria-labelledby={`${id}-title`} className="min-w-0 space-y-4 text-[15px]">
       <div className="flex flex-wrap items-center justify-between gap-3 border border-line bg-paper px-5 py-4">
         <h1 id={`${id}-title`} className="text-3xl font-bold uppercase text-ink sm:text-4xl">
           History
@@ -186,7 +186,7 @@ export function HistoryPage({
           )}
         </div>
 
-        <div className="border border-line bg-paper p-5 sm:p-6">
+        <div className="min-w-0 border border-line bg-paper p-5 sm:p-6">
           {isLoadingSnapshot ? (
             <p className="text-[15px] text-muted">Loading snapshot…</p>
           ) : !selectedSnapshot ? (
@@ -274,8 +274,13 @@ export function HistoryPage({
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse border border-line text-left text-[15px]">
+              <div
+                className="max-w-full overflow-x-auto"
+                role="region"
+                aria-label="Saved run process results table"
+                tabIndex={0}
+              >
+                <table className="w-full min-w-[48rem] border-collapse border border-line text-left text-[15px]">
                   <thead>
                     <tr className="border-b border-line bg-paper-field text-[13px] text-muted">
                       <th className="px-3 py-2.5 font-bold">Process</th>

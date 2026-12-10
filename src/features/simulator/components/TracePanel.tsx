@@ -4,7 +4,9 @@ import type { SimulationRequest, SimulationResponse } from '../../../../shared/c
 import { TimelineChart } from '../../../shared/components/TimelineChart'
 import { processColor } from '../../../shared/process-colors'
 import { PLAYBACK_SPEEDS, type PlaybackSpeed, type UsePlaybackResult } from '../hooks/usePlayback'
-import { algorithms } from '../workload'
+import { algorithmPreemptionLabel, algorithms, isPreemptiveAlgorithm } from '../workload'
+
+import { DecisionLog } from './DecisionLog'
 
 export interface TracePanelProps {
   request: SimulationRequest | null
@@ -61,12 +63,21 @@ export function TracePanel({
     if (!response) return
 
     function handleKeyDown(event: KeyboardEvent) {
-      const activeTag = document.activeElement?.tagName
-      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+      const activeElement = document.activeElement
+      const activeTag = activeElement?.tagName
+      if (
+        activeTag === 'INPUT' ||
+        activeTag === 'TEXTAREA' ||
+        activeTag === 'SELECT' ||
+        activeTag === 'BUTTON' ||
+        activeTag === 'A' ||
+        activeElement?.getAttribute('contenteditable') === 'true'
+      ) {
         return
       }
 
       if (event.code === 'Space' || event.key === ' ') {
+        if (document.activeElement?.closest('[aria-label="Scheduling decision log"] button')) return
         event.preventDefault()
         togglePlay()
       } else if (event.key === 'ArrowLeft') {
@@ -96,20 +107,32 @@ export function TracePanel({
   return (
     <section
       aria-labelledby={titleId}
-      className="border border-line bg-paper px-5 py-4 font-mono text-ink"
+      className="min-w-0 border border-line bg-paper px-5 py-4 font-mono text-ink"
       data-testid="trace-panel"
       data-phase={phase}
     >
       {/* Header bar: Title + meta + Compact/Expanded toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-        <div className="flex flex-wrap items-baseline gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h2 id={titleId} className="text-xl font-bold uppercase">
             Trace
           </h2>
           {request && response && (
-            <span className="text-sm text-muted">
-              {algorithms[request.algorithm]} ({request.processes.length})
-            </span>
+            <>
+              <span className="text-sm text-muted">
+                {algorithms[request.algorithm]} ({request.processes.length})
+              </span>
+              <span
+                data-testid="trace-preemption-badge"
+                className={`border px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${
+                  isPreemptiveAlgorithm(request.algorithm)
+                    ? 'border-ink bg-paper-selected text-ink'
+                    : 'border-line bg-paper-field text-muted'
+                }`}
+              >
+                {algorithmPreemptionLabel(request.algorithm)}
+              </span>
+            </>
           )}
         </div>
 
@@ -320,6 +343,7 @@ export function TracePanel({
               </div>
             </aside>
           )}
+          <DecisionLog request={request} response={response} currentTime={currentTime} seek={seek} />
         </div>
       )}
     </section>

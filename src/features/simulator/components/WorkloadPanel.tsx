@@ -1,9 +1,16 @@
 import { useId } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { Link2 } from 'lucide-react'
 import type { Algorithm } from '../../../../shared/contracts/simulation'
+import { AlgorithmSelect } from '../../../shared/components/AlgorithmSelect'
 import { processColor } from '../../../shared/process-colors'
 import type { FieldErrors, ProcessField, WorkloadDraft } from '../types'
-import { algorithms, PROCESS_LIMITS, processFields, processPath } from '../workload'
+import {
+  algorithmPreemptionLabel,
+  isPreemptiveAlgorithm,
+  PROCESS_LIMITS,
+  processFields,
+  processPath,
+} from '../workload'
 
 interface WorkloadPanelProps {
   draft: WorkloadDraft
@@ -16,6 +23,9 @@ interface WorkloadPanelProps {
   onQuantumChange: (value: string) => void
   onRun: () => void
   onReset: () => void
+  onCopyLink: () => void
+  copyStatus?: string | null
+  copyError?: string | null
   highlightedProcessId?: string | null
   onHoverProcess?: (processId: string | null) => void
 }
@@ -25,7 +35,8 @@ const field = 'w-full min-w-0 border border-line bg-paper-field px-2 aria-invali
 
 export function WorkloadPanel({
   draft, errors, isRunning, requestError, onProcessChange, onCountChange,
-  onAlgorithmChange, onQuantumChange, onRun, onReset,
+  onAlgorithmChange, onQuantumChange, onRun, onReset, onCopyLink,
+  copyStatus = null, copyError = null,
   highlightedProcessId = null, onHoverProcess,
 }: WorkloadPanelProps) {
   const id = useId()
@@ -35,7 +46,21 @@ export function WorkloadPanel({
     <section aria-labelledby={`${id}-title`} className="border border-line bg-paper px-4 pt-4 pb-5 text-[15px] sm:px-[21px]">
       <div className="flex min-h-9 items-center justify-between gap-2">
         <h2 id={`${id}-title`} className="text-xl leading-6 font-bold uppercase">Workload</h2>
+        <button type="button" onClick={onCopyLink} className={`${secondary} h-9 gap-2 inline-flex items-center`}>
+          <Link2 size={15} aria-hidden="true" />
+          <span>Copy link</span>
+        </button>
       </div>
+      {copyError && (
+        <div role="alert" className="mt-2 border border-accent bg-paper-selected px-3 py-2 text-sm font-bold text-accent">
+          Copy link failed: {copyError}
+        </div>
+      )}
+      {copyStatus && !copyError && (
+        <div aria-live="polite" className="mt-2 border border-line bg-paper-field px-3 py-2 text-sm">
+          {copyStatus}
+        </div>
+      )}
 
       <form noValidate onSubmit={(event) => { event.preventDefault(); onRun() }}>
         <div className="mt-3 flex items-center justify-between gap-2 border-y border-line py-3.5">
@@ -99,18 +124,28 @@ export function WorkloadPanel({
         </div>
 
         <div className="mt-5 border-t border-line pt-3.5">
-          <label htmlFor={`${id}-algorithm`} className="block text-sm font-bold text-muted">Algorithm</label>
-          <div className="relative mt-2">
-            <select
+          <div className="flex items-center justify-between gap-2">
+            <label id={`${id}-algorithm-label`} htmlFor={`${id}-algorithm`} className="block text-sm font-bold text-muted">Algorithm</label>
+            <span
+              data-testid="workload-preemption-badge"
+              className={`border px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${
+                isPreemptiveAlgorithm(draft.algorithm)
+                  ? 'border-ink bg-paper-selected text-ink'
+                  : 'border-line bg-paper-field text-muted'
+              }`}
+            >
+              {algorithmPreemptionLabel(draft.algorithm)}
+            </span>
+          </div>
+          <div className="mt-2">
+            <AlgorithmSelect
               id={`${id}-algorithm`}
+              labelId={`${id}-algorithm-label`}
               value={draft.algorithm}
               disabled={isRunning}
-              className={`${field} h-10 appearance-none pr-8 pl-3 font-bold`}
-              onChange={(event) => onAlgorithmChange(event.target.value as Algorithm)}
-            >
-              {Object.entries(algorithms).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-            <ChevronDown className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted" size={15} aria-hidden="true" />
+              invalid={Boolean(errors.algorithm)}
+              onChange={onAlgorithmChange}
+            />
           </div>
           {errors.algorithm && <p role="alert" className="mt-1 text-sm text-accent">{errors.algorithm}</p>}
 

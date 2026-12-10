@@ -1,5 +1,5 @@
 import { animated, useSpring } from '@react-spring/web'
-import { type MouseEvent, useMemo, useRef } from 'react'
+import { type MouseEvent, useEffect, useMemo, useRef } from 'react'
 import type { TimelineBlock } from '../../../shared/contracts/simulation'
 import { processColor } from '../process-colors'
 
@@ -126,6 +126,7 @@ export function TimelineChart({
   highlightedProcessId = null,
   onHoverProcess,
 }: TimelineChartProps) {
+  const viewportRef = useRef<HTMLDivElement>(null)
   const tracksRef = useRef<HTMLDivElement>(null)
   const blocks = useMemo(() => normalizeTimeline(timeline), [timeline])
 
@@ -187,6 +188,30 @@ export function TimelineChart({
     (typeof window.matchMedia !== 'function' ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches)
 
+  useEffect(() => {
+    const viewport = viewportRef.current
+    const tracks = tracksRef.current
+    if (playheadPercent === null || !viewport || !tracks) return
+    if (viewport.scrollWidth <= viewport.clientWidth) return
+
+    const viewportBounds = viewport.getBoundingClientRect()
+    const tracksBounds = tracks.getBoundingClientRect()
+    const playheadPosition =
+      viewport.scrollLeft +
+      tracksBounds.left -
+      viewportBounds.left +
+      (tracksBounds.width * playheadPercent) / 100
+    const maxScroll = viewport.scrollWidth - viewport.clientWidth
+    const nextScroll = Math.max(
+      0,
+      Math.min(maxScroll, playheadPosition - viewport.clientWidth * 0.7),
+    )
+
+    if (Math.abs(viewport.scrollLeft - nextScroll) > 1) {
+      viewport.scrollTo({ left: nextScroll, behavior: prefersReduced ? 'auto' : 'smooth' })
+    }
+  }, [playheadPercent, prefersReduced])
+
   const playheadSpring = useSpring({
     left: `${playheadPercent ?? 0}%`,
     config: { tension: 280, friction: 28 },
@@ -215,11 +240,19 @@ export function TimelineChart({
 
   return (
     <div
-      className="w-full font-mono text-ink select-none"
+      ref={viewportRef}
+      className="w-full min-w-0 overflow-x-auto overscroll-x-contain font-mono text-ink select-none"
+      role="region"
+      aria-label="Timeline chart, scroll horizontally to view all time values"
+      tabIndex={0}
       data-testid="timeline-chart"
       data-mode={mode}
     >
-      <div className="grid grid-cols-[4rem_minmax(0,1fr)] items-stretch gap-x-3 pr-9">
+      <div
+        data-testid="timeline-chart-content"
+        className="grid w-full min-w-[36rem] grid-cols-[4rem_minmax(0,1fr)] items-stretch gap-x-3 pr-9 sm:min-w-0"
+        style={{ minWidth: `max(100%, ${totalTime * 40 + 96}px)` }}
+      >
         {/* Compact mode: colored end markers sitting right above the CPU bar */}
         {mode === 'compact' && endMarkers.length > 0 && (
           <>
@@ -275,7 +308,32 @@ export function TimelineChart({
           {/* Right tracks + shared playhead overlay */}
           <div
             ref={tracksRef}
+            data-testid="timeline-tracks"
             onClick={handleTrackClick}
+            onKeyDown={(event) => {
+              if (!onSeek) return
+              const time = playhead ?? 0
+              if (event.key === 'ArrowLeft') {
+                event.preventDefault()
+                event.stopPropagation()
+                onSeek(Math.max(0, time - 1))
+              } else if (event.key === 'ArrowRight') {
+                event.preventDefault()
+                event.stopPropagation()
+                onSeek(Math.min(totalTime, time + 1))
+              } else if (event.key === 'Home') {
+                event.preventDefault()
+                event.stopPropagation()
+                onSeek(0)
+              } else if (event.key === 'End') {
+                event.preventDefault()
+                event.stopPropagation()
+                onSeek(totalTime)
+              }
+            }}
+            role={onSeek ? 'group' : undefined}
+            aria-label={onSeek ? 'Timeline tracks; use arrow keys to seek' : undefined}
+            tabIndex={onSeek ? 0 : undefined}
             className={`relative flex flex-col gap-1.5 ${onSeek ? 'cursor-pointer' : ''}`}
           >
             {rows.map((row) => {

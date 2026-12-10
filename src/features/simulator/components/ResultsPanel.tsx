@@ -46,7 +46,7 @@ export function ResultsPanel({
     <animated.section
       style={entrance}
       aria-labelledby={titleId}
-      className="border border-line bg-paper px-5 py-4 font-mono text-ink"
+      className="min-w-0 border border-line bg-paper px-5 py-4 font-mono text-ink"
       data-testid="results-panel"
     >
       {/* Header + optional action slots */}
@@ -102,8 +102,13 @@ export function ResultsPanel({
       </div>
 
       {/* Process metrics table */}
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full border-collapse text-left text-[15px]">
+      <div
+        className="mt-4 max-w-full overflow-x-auto"
+        role="region"
+        aria-label="Process results table"
+        tabIndex={0}
+      >
+        <table className="w-full min-w-[40rem] border-collapse text-left text-[15px]">
           <thead>
             <tr className="border-b border-line text-[13px] font-bold uppercase text-muted">
               <th className="py-2.5 pr-3">Process</th>

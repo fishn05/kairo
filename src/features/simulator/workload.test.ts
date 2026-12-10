@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { defaultWorkload, validateWorkload } from './workload'
+import { decodeWorkload, defaultWorkload, encodeWorkload, validateWorkload } from './workload'
 import type { ProcessField } from './types'
 
 describe('validateWorkload', () => {
+  it('round-trips a Round Robin workload through query parameters', () => {
+    const draft = {
+      ...defaultWorkload(),
+      algorithm: 'rr' as const,
+      timeQuantum: '3',
+    }
+    const restored = decodeWorkload(encodeWorkload(draft))
+    expect(restored).toEqual(draft)
+  })
+
+  it('falls back for malformed or oversized URL workloads', () => {
+    expect(decodeWorkload(new URLSearchParams('algorithm=rr&quantum=3&processes=-1:1:1'))).toBeNull()
+    expect(decodeWorkload(new URLSearchParams('algorithm=srtf&processes=1:0:1'))).toBeNull()
+    expect(decodeWorkload(new URLSearchParams('algorithm=srtf&processes=1:1:1|1:1:1|1:1:1|1:1:1|1:1:1|1:1:1|1:1:1|1:1:1|1:1:1|1:1:1|1:1:1'))).toBeNull()
+  })
   it('converts the default draft into the SRTF fixture request', () => {
     expect(validateWorkload(defaultWorkload())).toEqual({
       request: {
