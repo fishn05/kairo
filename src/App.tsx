@@ -134,7 +134,9 @@ function AppRoutes({ savedRunsClient, requireRecoveryLink }: { savedRunsClient: 
 export default function App({ authClient = defaultAuthClient }: { authClient?: AuthClient }) {
   const savedRunsClient = useMemo(() => {
     const getAccessToken = authClient.getAccessToken?.bind(authClient)
-    return getAccessToken ? createSavedRunsHttpClient(getAccessToken) : defaultSavedRunsClient
+    return getAccessToken
+      ? createSavedRunsHttpClient(getAccessToken)
+      : createStubSavedRunsClient(undefined, async () => (await authClient.getSession())?.id ?? null)
   }, [authClient])
 
   return (

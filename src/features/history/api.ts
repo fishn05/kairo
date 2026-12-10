@@ -5,7 +5,8 @@ import {
   type SavedRunSnapshot,
   type SavedRunSummary,
 } from '../../../shared/contracts/saved-run'
-import type { Algorithm, SimulationRequest, SimulationResponse } from '../../../shared/contracts/simulation'
+import type { Algorithm, SimulationRequest } from '../../../shared/contracts/simulation'
+import { simulate } from '../../../shared/scheduler/simulate'
 
 export interface SavedRunsClient {
   list(): Promise<SavedRunSummary[]>
@@ -15,25 +16,41 @@ export interface SavedRunsClient {
   clearCache?(): void
 }
 
+interface SessionCache {
+  token: string
+  list: SavedRunSummary[] | null
+  inFlightList: Promise<SavedRunSummary[]> | null
+  snapshots: Map<string, SavedRunSnapshot>
+  inFlightGets: Map<string, Promise<SavedRunSnapshot>>
+}
+
 export function createSavedRunsHttpClient(getAccessToken: () => Promise<string | null>): SavedRunsClient {
-  let cachedList: SavedRunSummary[] | null = null
-  let inFlightList: Promise<SavedRunSummary[]> | null = null
-  const snapshotCache = new Map<string, SavedRunSnapshot>()
-  const inFlightGets = new Map<string, Promise<SavedRunSnapshot>>()
+  let sessionCache: SessionCache | null = null
 
   function clearCache() {
-    cachedList = null
-    inFlightList = null
-    snapshotCache.clear()
-    inFlightGets.clear()
+    sessionCache = null
   }
 
-  async function request<T>(path = '', options: RequestInit = {}): Promise<T> {
+  async function getSessionCache(): Promise<SessionCache> {
     const token = await getAccessToken()
     if (!token) {
       clearCache()
       throw new Error('Sign in to access saved runs.')
     }
+    // Requests finishing after a session change still reference their original cache.
+    if (sessionCache?.token !== token) {
+      sessionCache = {
+        token,
+        list: null,
+        inFlightList: null,
+        snapshots: new Map(),
+        inFlightGets: new Map(),
+      }
+    }
+    return sessionCache
+  }
+
+  async function request<T>(token: string, path = '', options: RequestInit = {}): Promise<T> {
     const headers = new Headers(options.headers)
     headers.set('Authorization', `Bearer ${token}`)
     const response = await fetch(`/api/runs${path}`, { ...options, headers })
@@ -46,55 +63,59 @@ export function createSavedRunsHttpClient(getAccessToken: () => Promise<string |
 
   return {
     async list() {
-      if (cachedList !== null) return cachedList
-      if (inFlightList) return inFlightList
-      inFlightList = request<ListSavedRunsResponse>()
+      const cache = await getSessionCache()
+      if (cache.list !== null) return cache.list
+      if (cache.inFlightList) return cache.inFlightList
+      cache.inFlightList = request<ListSavedRunsResponse>(cache.token)
         .then((res) => {
-          cachedList = res.runs
-          return cachedList
+          cache.list = res.runs
+          return cache.list
         })
         .finally(() => {
-          inFlightList = null
+          cache.inFlightList = null
         })
-      return inFlightList
+      return cache.inFlightList
     },
     async get(runId) {
-      const cached = snapshotCache.get(runId)
+      const cache = await getSessionCache()
+      const cached = cache.snapshots.get(runId)
       if (cached) return cached
-      const inFlight = inFlightGets.get(runId)
+      const inFlight = cache.inFlightGets.get(runId)
       if (inFlight) return inFlight
-      const promise = request<SavedRunSnapshot>(`/${encodeURIComponent(runId)}`)
+      const promise = request<SavedRunSnapshot>(cache.token, `/${encodeURIComponent(runId)}`)
         .then((snapshot) => {
-          snapshotCache.set(runId, snapshot)
+          cache.snapshots.set(runId, snapshot)
           return snapshot
         })
         .finally(() => {
-          inFlightGets.delete(runId)
+          cache.inFlightGets.delete(runId)
         })
-      inFlightGets.set(runId, promise)
+      cache.inFlightGets.set(runId, promise)
       return promise
     },
     async save(workload: SaveRunRequest, key) {
       if (!key) throw new Error('The save is missing its retry key.')
-      const snapshot = await request<SavedRunSnapshot>('', {
+      const cache = await getSessionCache()
+      const snapshot = await request<SavedRunSnapshot>(cache.token, '', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
         body: JSON.stringify(workload),
       })
-      snapshotCache.set(snapshot.runId, snapshot)
-      if (cachedList !== null) {
-        cachedList = [
+      cache.snapshots.set(snapshot.runId, snapshot)
+      if (cache.list !== null) {
+        cache.list = [
           toSavedRunSummary(snapshot),
-          ...cachedList.filter((item) => item.runId !== snapshot.runId),
+          ...cache.list.filter((item) => item.runId !== snapshot.runId),
         ]
       }
       return snapshot
     },
     async delete(runId) {
-      await request<void>(`/${encodeURIComponent(runId)}`, { method: 'DELETE' })
-      snapshotCache.delete(runId)
-      if (cachedList !== null) {
-        cachedList = cachedList.filter((item) => item.runId !== runId)
+      const cache = await getSessionCache()
+      await request<void>(cache.token, `/${encodeURIComponent(runId)}`, { method: 'DELETE' })
+      cache.snapshots.delete(runId)
+      if (cache.list !== null) {
+        cache.list = cache.list.filter((item) => item.runId !== runId)
       }
     },
     clearCache,
@@ -190,70 +211,41 @@ export const SAMPLE_SAVED_RUNS: SavedRunSnapshot[] = [
   },
 ]
 
-function buildStubResponse(request: SimulationRequest): SimulationResponse {
-  let clock = 0
-  const timeline: SimulationResponse['timeline'] = []
-  const results: SimulationResponse['results'] = []
+export function createStubSavedRunsClient(
+  initialRuns: SavedRunSnapshot[] = SAMPLE_SAVED_RUNS,
+  getOwnerId: () => Promise<string | null> = async () => 'demo',
+): SavedRunsClient {
+  const stores = new Map<string, {
+    runs: Map<string, SavedRunSnapshot>
+    idempotencyIndex: Map<string, string>
+  }>()
 
-  const ordered = request.processes
-    .map((proc, index) => ({ ...proc, processId: `P${index + 1}`, index }))
-    .sort((a, b) => a.arrivalTime - b.arrivalTime || a.index - b.index)
+  async function getStore() {
+    const ownerId = await getOwnerId()
+    if (!ownerId) throw new Error('Sign in to access saved runs.')
 
-  for (const proc of ordered) {
-    if (clock < proc.arrivalTime) {
-      timeline.push({ processId: null, start: clock, end: proc.arrivalTime })
-      clock = proc.arrivalTime
+    const existing = stores.get(ownerId)
+    if (existing) return existing
+
+    const store = {
+      runs: new Map(initialRuns.map((run) => [run.runId, run])),
+      idempotencyIndex: new Map<string, string>(),
     }
-    const start = clock
-    const end = start + proc.burstTime
-    timeline.push({ processId: proc.processId, start, end })
-    clock = end
-    const turnaroundTime = end - proc.arrivalTime
-    const waitingTime = turnaroundTime - proc.burstTime
-    results.push({
-      processId: proc.processId,
-      arrivalTime: proc.arrivalTime,
-      burstTime: proc.burstTime,
-      completionTime: end,
-      turnaroundTime,
-      waitingTime,
-      responseTime: start - proc.arrivalTime,
-    })
-  }
-
-  results.sort((a, b) => Number(a.processId.slice(1)) - Number(b.processId.slice(1)))
-
-  const count = results.length || 1
-  const turnaroundSum = results.reduce((sum, item) => sum + item.turnaroundTime, 0)
-  const waitingSum = results.reduce((sum, item) => sum + item.waitingTime, 0)
-
-  return {
-    timeline,
-    results,
-    averages: {
-      turnaroundTime: turnaroundSum / count,
-      waitingTime: waitingSum / count,
-    },
-  }
-}
-
-export function createStubSavedRunsClient(initialRuns: SavedRunSnapshot[] = SAMPLE_SAVED_RUNS): SavedRunsClient {
-  const store = new Map<string, SavedRunSnapshot>()
-  const idempotencyIndex = new Map<string, string>()
-
-  for (const run of initialRuns) {
-    store.set(run.runId, run)
+    stores.set(ownerId, store)
+    return store
   }
 
   return {
     async list() {
-      return Array.from(store.values())
+      const { runs } = await getStore()
+      return Array.from(runs.values())
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
         .map(toSavedRunSummary)
     },
 
     async get(runId) {
-      const snapshot = store.get(runId)
+      const { runs } = await getStore()
+      const snapshot = runs.get(runId)
       if (!snapshot) {
         throw new Error(`Saved run ${runId} was not found.`)
       }
@@ -261,10 +253,12 @@ export function createStubSavedRunsClient(initialRuns: SavedRunSnapshot[] = SAMP
     },
 
     async save(request, idempotencyKey) {
+      const { runs, idempotencyIndex } = await getStore()
       if (idempotencyKey) {
         const existingId = idempotencyIndex.get(idempotencyKey)
-        if (existingId && store.has(existingId)) {
-          return store.get(existingId)!
+        const existing = existingId ? runs.get(existingId) : undefined
+        if (existing) {
+          return existing
         }
       }
 
@@ -274,9 +268,9 @@ export function createStubSavedRunsClient(initialRuns: SavedRunSnapshot[] = SAMP
         createdAt: new Date().toISOString(),
         snapshotVersion: SNAPSHOT_VERSION,
         request,
-        response: buildStubResponse(request),
+        response: simulate(request),
       }
-      store.set(runId, snapshot)
+      runs.set(runId, snapshot)
       if (idempotencyKey) {
         idempotencyIndex.set(idempotencyKey, runId)
       }
@@ -284,10 +278,10 @@ export function createStubSavedRunsClient(initialRuns: SavedRunSnapshot[] = SAMP
     },
 
     async delete(runId) {
-      if (!store.has(runId)) {
+      const { runs } = await getStore()
+      if (!runs.delete(runId)) {
         throw new Error(`Saved run ${runId} was not found.`)
       }
-      store.delete(runId)
     },
   }
 }
