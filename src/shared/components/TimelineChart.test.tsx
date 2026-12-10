@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TimelineBlock } from '../../../shared/contracts/simulation'
 import { TimelineChart } from './TimelineChart'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 const srtfTimeline: TimelineBlock[] = [
   { processId: null, start: 0, end: 2 },
@@ -18,6 +21,41 @@ const srtfTimeline: TimelineBlock[] = [
 ]
 
 describe('TimelineChart', () => {
+  it('keeps the timeline readable on narrow screens with a horizontally scrollable plot', () => {
+    render(<TimelineChart timeline={srtfTimeline} />)
+
+    expect(screen.getByTestId('timeline-chart')).toHaveClass('overflow-x-auto')
+    expect(screen.getByTestId('timeline-chart-content')).toHaveClass('min-w-[36rem]', 'sm:min-w-0')
+  })
+
+  it('scrolls the plot to follow the playhead when the chart overflows', () => {
+    const { rerender } = render(
+      <TimelineChart timeline={srtfTimeline} playhead={0} maxTime={18} />,
+    )
+    const viewport = screen.getByTestId('timeline-chart')
+    const tracks = screen.getByTestId('timeline-tracks')
+    Object.defineProperties(viewport, {
+      clientWidth: { configurable: true, value: 240 },
+      scrollWidth: { configurable: true, value: 576 },
+    })
+    vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 240,
+      width: 240,
+    } as DOMRect)
+    vi.spyOn(tracks, 'getBoundingClientRect').mockReturnValue({
+      left: 64,
+      right: 464,
+      width: 400,
+    } as DOMRect)
+    const scrollTo = vi.fn()
+    Object.defineProperty(viewport, 'scrollTo', { configurable: true, value: scrollTo })
+
+    rerender(<TimelineChart timeline={srtfTimeline} playhead={9} maxTime={18} />)
+
+    expect(scrollTo).toHaveBeenCalledWith({ left: 96, behavior: 'auto' })
+  })
+
   it('renders a single CPU row in compact mode with proportional block widths and explicit Idle intervals', () => {
     render(<TimelineChart timeline={srtfTimeline} mode="compact" />)
 

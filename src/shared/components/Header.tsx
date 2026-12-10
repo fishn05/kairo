@@ -1,4 +1,5 @@
 import { animated, useReducedMotion, useSpring } from '@react-spring/web'
+import { Menu, X } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, useInRouterContext, useLocation } from 'react-router-dom'
 
@@ -67,9 +68,14 @@ function HeaderContent({
     width: 0,
     visible: false,
   })
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const hasMeasuredRef = useRef(false)
 
   const activeItem = navItems.find(({ to }) => isDestinationActive(pathname, to))
+
+  useEffect(() => {
+    setMobileMenuOpen(false)
+  }, [pathname])
 
   const measure = useCallback(() => {
     if (!activeItem) {
@@ -129,7 +135,7 @@ function HeaderContent({
             </a>
           )}
 
-          <nav aria-label="Primary" className="relative flex items-center gap-1.5">
+          <nav aria-label="Primary" className="relative hidden items-center gap-1.5 sm:flex">
             <animated.span
               aria-hidden="true"
               style={indicatorSpring}
@@ -166,8 +172,61 @@ function HeaderContent({
           </nav>
         </div>
 
-        {sessionControl && <div className="flex items-center gap-2">{sessionControl}</div>}
+        <div className="flex items-center gap-2">
+          {sessionControl && (
+            <div className="flex items-center gap-2 [&>div>span]:hidden sm:[&>div>span]:inline">
+              {sessionControl}
+            </div>
+          )}
+          <button
+            type="button"
+            className="inline-flex h-10 w-10 items-center justify-center border border-line bg-paper-field text-ink hover:bg-paper-selected sm:hidden"
+            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-primary-navigation"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+          >
+            {mobileMenuOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+          </button>
+        </div>
       </div>
+      <nav
+        id="mobile-primary-navigation"
+        aria-label="Mobile primary"
+        className={`mx-auto max-w-[1440px] flex-col gap-1 border-t border-line px-4 py-3 sm:hidden ${
+          mobileMenuOpen ? 'flex' : 'hidden'
+        }`}
+      >
+        {navItems.map(({ to, label }) => {
+          const active = isDestinationActive(pathname, to)
+          const className = `inline-flex min-h-11 items-center border px-3.5 text-[15px] ${
+            active
+              ? 'border-line bg-paper-selected font-bold text-ink'
+              : 'border-transparent text-muted hover:bg-paper-selected hover:text-ink'
+          }`
+          return useRouterLinks ? (
+            <NavLink
+              key={to}
+              to={to}
+              aria-current={active ? 'page' : undefined}
+              className={className}
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              {label}
+            </NavLink>
+          ) : (
+            <a
+              key={to}
+              href={to}
+              aria-current={active ? 'page' : undefined}
+              className={className}
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              {label}
+            </a>
+          )
+        })}
+      </nav>
     </header>
   )
 }
