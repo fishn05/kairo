@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -50,6 +50,28 @@ function renderSimulator(
 }
 
 describe('SimulatorPage integration', () => {
+  it('synchronizes the SRTF decision log, playhead and live CPU status', async () => {
+    const user = userEvent.setup()
+    renderSimulator()
+    await user.click(screen.getByRole('button', { name: 'Run simulation' }))
+    const log = within(await screen.findByRole('region', { name: 'Scheduling decision log' }))
+    const rows = log.getAllByRole('button')
+    expect(rows.map(row => row.textContent)).toEqual([
+      't = 0Idle (0–2)', 't = 2P1 arrives · P1 starts (2–4)',
+      't = 4P2 arrives · P2 preempts P1 (4–6)', 't = 5P3 arrives',
+      't = 6P2 completes · P1 resumes (6–10)', 't = 10P1 completes · P3 starts (10–14)',
+      't = 14P3 completes · Idle (14–16)', 't = 16P4 arrives · P4 starts (16–18)',
+      't = 18P4 completes',
+    ])
+    await user.click(rows[1])
+    await user.click(screen.getByRole('button', { name: 'Step forward' }))
+    await user.click(screen.getByRole('button', { name: 'Step forward' }))
+    expect(log.getAllByRole('button', { current: 'time' })).toEqual([rows[2]])
+    await user.click(rows[5])
+    expect(screen.getByTestId('playback-time')).toHaveTextContent('t = 10 / 18')
+    expect(screen.getByTestId('live-status-panels')).toHaveTextContent(/On CPUP3/)
+  })
+
   it('hides docked workload during running playback and restores it with results and exports when completed', async () => {
     const user = userEvent.setup()
     renderSimulator()

@@ -6,6 +6,8 @@ import { processColor } from '../../../shared/process-colors'
 import { PLAYBACK_SPEEDS, type PlaybackSpeed, type UsePlaybackResult } from '../hooks/usePlayback'
 import { algorithmPreemptionLabel, algorithms, isPreemptiveAlgorithm } from '../workload'
 
+import { DecisionLog } from './DecisionLog'
+
 export interface TracePanelProps {
   request: SimulationRequest | null
   response: SimulationResponse | null
@@ -67,6 +69,7 @@ export function TracePanel({
       }
 
       if (event.code === 'Space' || event.key === ' ') {
+        if (document.activeElement?.closest('[aria-label="Scheduling decision log"] button')) return
         event.preventDefault()
         togglePlay()
       } else if (event.key === 'ArrowLeft') {
@@ -332,6 +335,7 @@ export function TracePanel({
               </div>
             </aside>
           )}
+          <DecisionLog request={request} response={response} currentTime={currentTime} seek={seek} />
         </div>
       )}
     </section>
