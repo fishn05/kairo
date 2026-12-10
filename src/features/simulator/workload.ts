@@ -12,6 +12,23 @@ export const algorithms: Record<Algorithm, string> = {
   'preemptive-priority': 'Preemptive Priority',
 }
 
+export const algorithmGroups: ReadonlyArray<{
+  label: 'Non-preemptive' | 'Preemptive'
+  preemptive: boolean
+  algorithms: ReadonlyArray<Algorithm>
+}> = [
+  { label: 'Non-preemptive', preemptive: false, algorithms: ['fcfs', 'sjf', 'priority'] },
+  { label: 'Preemptive', preemptive: true, algorithms: ['srtf', 'rr', 'preemptive-priority'] },
+]
+
+export function isPreemptiveAlgorithm(algorithm: Algorithm): boolean {
+  return algorithm === 'srtf' || algorithm === 'rr' || algorithm === 'preemptive-priority'
+}
+
+export function algorithmPreemptionLabel(algorithm: Algorithm): 'Preemptive' | 'Non-preemptive' {
+  return isPreemptiveAlgorithm(algorithm) ? 'Preemptive' : 'Non-preemptive'
+}
+
 export const processFields: { name: ProcessField; label: string }[] = [
   { name: 'arrivalTime', label: 'Arrival' },
   { name: 'burstTime', label: 'Burst' },

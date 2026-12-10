@@ -96,7 +96,8 @@ describe('SimulatorPage integration', () => {
     })
 
     // Edit draft algorithm after run completed
-    await user.selectOptions(screen.getByLabelText('Algorithm'), 'fcfs')
+    await user.click(screen.getByRole('combobox', { name: 'Algorithm' }))
+    await user.click(screen.getByRole('option', { name: /First-Come, First-Served/i }))
     await user.click(screen.getByRole('button', { name: 'Compare' }))
 
     expect(screen.getByTestId('compare-probe')).toHaveTextContent('srtf:4')
@@ -120,10 +121,11 @@ describe('SimulatorPage integration', () => {
     const runSimulation = vi.fn(async (request: SimulationRequest) => simulate(request))
     runSimulation.mockRejectedValueOnce(new Error('Offline'))
     renderSimulator(['/'], null, runSimulation)
-    await user.selectOptions(screen.getByLabelText('Algorithm'), 'fcfs')
+    await user.click(screen.getByRole('combobox', { name: 'Algorithm' }))
+    await user.click(screen.getByRole('option', { name: /First-Come, First-Served/i }))
     await user.click(screen.getByRole('button', { name: 'Run simulation' }))
     expect(await screen.findByText('The run could not start. Try again.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Algorithm')).toHaveValue('fcfs')
+    expect(screen.getByRole('combobox', { name: 'Algorithm' })).toHaveAttribute('data-value', 'fcfs')
     expect(runSimulation).toHaveBeenCalledTimes(1)
 
     await user.click(screen.getByRole('button', { name: 'Retry' }))

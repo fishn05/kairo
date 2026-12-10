@@ -1,16 +1,9 @@
 import { useId } from 'react'
 import type { Algorithm, SimulationResponse } from '../../../../shared/contracts/simulation'
+import { AlgorithmSelect } from '../../../shared/components/AlgorithmSelect'
 import { TimelineChart } from '../../../shared/components/TimelineChart'
 import { processColor } from '../../../shared/process-colors'
-
-const ALGORITHM_OPTIONS: { value: Algorithm; label: string }[] = [
-  { value: 'fcfs', label: 'First-Come, First-Served' },
-  { value: 'sjf', label: 'Shortest Job First' },
-  { value: 'srtf', label: 'Shortest Remaining Time First' },
-  { value: 'priority', label: 'Non-preemptive Priority' },
-  { value: 'rr', label: 'Round Robin' },
-  { value: 'preemptive-priority', label: 'Preemptive Priority' },
-]
+import { algorithmPreemptionLabel, isPreemptiveAlgorithm } from '../../simulator/workload'
 
 export function isValidQuantum(raw: string): boolean {
   const trimmed = raw.trim()
@@ -65,25 +58,34 @@ export function ComparisonPanel({
       {/* Panel header + algorithm controls */}
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
         <div className="min-w-0 flex-1">
-          <label
-            htmlFor={selectId}
-            className="block text-sm font-bold uppercase tracking-wider text-muted"
-          >
-            {label}
-          </label>
-          <select
-            id={selectId}
-            data-testid={`compare-${side}-algorithm`}
-            value={algorithm}
-            onChange={(e) => onAlgorithmChange(e.target.value as Algorithm)}
-            className="manual-input mt-1.5 h-10 w-full px-3 text-[15px] font-bold"
-          >
-            {ALGORITHM_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center justify-between gap-2">
+            <label
+              id={`${selectId}-label`}
+              htmlFor={selectId}
+              className="block text-sm font-bold uppercase tracking-wider text-muted"
+            >
+              {label}
+            </label>
+            <span
+              data-testid={`compare-${side}-preemption-badge`}
+              className={`border px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${
+                isPreemptiveAlgorithm(algorithm)
+                  ? 'border-ink bg-paper-selected text-ink'
+                  : 'border-line bg-paper-field text-muted'
+              }`}
+            >
+              {algorithmPreemptionLabel(algorithm)}
+            </span>
+          </div>
+          <div className="mt-1.5">
+            <AlgorithmSelect
+              id={selectId}
+              labelId={`${selectId}-label`}
+              testId={`compare-${side}-algorithm`}
+              value={algorithm}
+              onChange={onAlgorithmChange}
+            />
+          </div>
         </div>
 
         {algorithm === 'rr' && (

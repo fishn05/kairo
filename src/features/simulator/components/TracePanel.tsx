@@ -4,7 +4,7 @@ import type { SimulationRequest, SimulationResponse } from '../../../../shared/c
 import { TimelineChart } from '../../../shared/components/TimelineChart'
 import { processColor } from '../../../shared/process-colors'
 import { PLAYBACK_SPEEDS, type PlaybackSpeed, type UsePlaybackResult } from '../hooks/usePlayback'
-import { algorithms } from '../workload'
+import { algorithmPreemptionLabel, algorithms, isPreemptiveAlgorithm } from '../workload'
 
 export interface TracePanelProps {
   request: SimulationRequest | null
@@ -102,14 +102,26 @@ export function TracePanel({
     >
       {/* Header bar: Title + meta + Compact/Expanded toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-        <div className="flex flex-wrap items-baseline gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h2 id={titleId} className="text-xl font-bold uppercase">
             Trace
           </h2>
           {request && response && (
-            <span className="text-sm text-muted">
-              {algorithms[request.algorithm]} ({request.processes.length})
-            </span>
+            <>
+              <span className="text-sm text-muted">
+                {algorithms[request.algorithm]} ({request.processes.length})
+              </span>
+              <span
+                data-testid="trace-preemption-badge"
+                className={`border px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${
+                  isPreemptiveAlgorithm(request.algorithm)
+                    ? 'border-ink bg-paper-selected text-ink'
+                    : 'border-line bg-paper-field text-muted'
+                }`}
+              >
+                {algorithmPreemptionLabel(request.algorithm)}
+              </span>
+            </>
           )}
         </div>
 
