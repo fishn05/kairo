@@ -1,31 +1,45 @@
 import type {
+  Algorithm,
+  ProcessInput,
   ProcessResult,
   SimulationRequest,
   SimulationResponse,
   TimelineBlock,
 } from '../contracts/simulation'
 import {
-  compareByArrivalThenIndex,
-  indexProcesses,
   mergeTimeline,
   preemptivePriorityTimeline,
   roundRobinTimeline,
   srtfTimeline,
   TimelineTooLarge,
-  type IndexedProcess,
 } from './preemptive'
+import {
+  fcfsTimeline,
+  indexProcesses,
+  priorityTimeline,
+  sjfTimeline,
+} from './run-to-completion'
 
 export {
+  fcfsTimeline,
+  mergeTimeline,
   preemptivePriorityTimeline,
+  priorityTimeline,
   roundRobinTimeline,
+  sjfTimeline,
   srtfTimeline,
   TimelineTooLarge,
 }
 
-function buildResponse(
-  processes: IndexedProcess[],
+export type AlgorithmTimeline = (request: SimulationRequest) => TimelineBlock[]
+
+export type AlgorithmRegistry = Record<Algorithm, AlgorithmTimeline>
+
+export function buildSimulationResponse(
+  processes: ProcessInput[],
   rawTimeline: TimelineBlock[],
 ): SimulationResponse {
+  const indexed = indexProcesses(processes)
   const timeline = mergeTimeline(rawTimeline)
   const firstStarts = new Map<string, number>()
   const completionTimes = new Map<string, number>()
@@ -38,7 +52,7 @@ function buildResponse(
     completionTimes.set(block.processId, block.end)
   }
 
-  const results: ProcessResult[] = processes.map((p) => {
+  const results: ProcessResult[] = indexed.map((p) => {
     const completionTime = completionTimes.get(p.processId) ?? p.arrivalTime
     const firstStart = firstStarts.get(p.processId) ?? p.arrivalTime
     const turnaroundTime = completionTime - p.arrivalTime
@@ -69,78 +83,24 @@ function buildResponse(
   }
 }
 
-function simulateFcfs(processes: IndexedProcess[]): TimelineBlock[] {
-  const ordered = [...processes].sort(compareByArrivalThenIndex)
-  const timeline: TimelineBlock[] = []
-  let clock = 0
-
-  for (const p of ordered) {
-    if (clock < p.arrivalTime) {
-      timeline.push({ processId: null, start: clock, end: p.arrivalTime })
-      clock = p.arrivalTime
-    }
-    const end = clock + p.burstTime
-    timeline.push({ processId: p.processId, start: clock, end })
-    clock = end
-  }
-
-  return timeline
+const defaultAlgorithms: AlgorithmRegistry = {
+  fcfs: (request) => fcfsTimeline(request.processes),
+  sjf: (request) => sjfTimeline(request.processes),
+  priority: (request) => priorityTimeline(request.processes),
+  srtf: (request) => srtfTimeline(request.processes),
+  'preemptive-priority': (request) => preemptivePriorityTimeline(request.processes),
+  rr: (request) =>
+    roundRobinTimeline(
+      request.processes,
+      request.algorithm === 'rr' ? request.timeQuantum : 1,
+    ),
 }
 
-function simulateNonPreemptive(
-  processes: IndexedProcess[],
-  compareCandidates: (a: IndexedProcess, b: IndexedProcess) => number,
-): TimelineBlock[] {
-  const remaining = new Set(processes.map((p) => p.index))
-  const timeline: TimelineBlock[] = []
-  let clock = 0
-
-  while (remaining.size > 0) {
-    const arrived = processes.filter((p) => remaining.has(p.index) && p.arrivalTime <= clock)
-    if (arrived.length === 0) {
-      const nextArrival = Math.min(
-        ...processes.filter((p) => remaining.has(p.index)).map((p) => p.arrivalTime),
-      )
-      timeline.push({ processId: null, start: clock, end: nextArrival })
-      clock = nextArrival
-      continue
-    }
-
-    arrived.sort((a, b) => compareCandidates(a, b) || compareByArrivalThenIndex(a, b))
-    const chosen = arrived[0]
-    const end = clock + chosen.burstTime
-    timeline.push({ processId: chosen.processId, start: clock, end })
-    remaining.delete(chosen.index)
-    clock = end
-  }
-
-  return timeline
+export function createScheduler(
+  algorithms: Partial<AlgorithmRegistry> = {},
+): (request: SimulationRequest) => SimulationResponse {
+  const registry: AlgorithmRegistry = { ...defaultAlgorithms, ...algorithms }
+  return (request) => buildSimulationResponse(request.processes, registry[request.algorithm](request))
 }
 
-export function simulate(request: SimulationRequest): SimulationResponse {
-  const indexed = indexProcesses(request.processes)
-
-  let timeline: TimelineBlock[]
-  switch (request.algorithm) {
-    case 'fcfs':
-      timeline = simulateFcfs(indexed)
-      break
-    case 'sjf':
-      timeline = simulateNonPreemptive(indexed, (a, b) => a.burstTime - b.burstTime)
-      break
-    case 'priority':
-      timeline = simulateNonPreemptive(indexed, (a, b) => a.priority - b.priority)
-      break
-    case 'srtf':
-      timeline = srtfTimeline(request.processes)
-      break
-    case 'preemptive-priority':
-      timeline = preemptivePriorityTimeline(request.processes)
-      break
-    case 'rr':
-      timeline = roundRobinTimeline(request.processes, request.timeQuantum)
-      break
-  }
-
-  return buildResponse(indexed, timeline)
-}
+export const simulate = createScheduler()
