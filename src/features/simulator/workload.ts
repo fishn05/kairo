@@ -56,6 +56,90 @@ export function processPath(index: number, field: ProcessField) {
   return `processes[${index}].${field}`
 }
 
+const supportedAlgorithms: Algorithm[] = [
+  'fcfs',
+  'sjf',
+  'srtf',
+  'priority',
+  'rr',
+  'preemptive-priority',
+]
+
+export function encodeWorkload(draft: WorkloadDraft): URLSearchParams {
+  const params = new URLSearchParams()
+  params.set('algorithm', draft.algorithm)
+  if (draft.algorithm === 'rr') params.set('quantum', draft.timeQuantum)
+  params.set(
+    'processes',
+    draft.processes
+      .map((process) => [
+        process.arrivalTime,
+        process.burstTime,
+        process.priority,
+      ].join(':'))
+      .join('|'),
+  )
+  return params
+}
+
+function splitNumbers(value: string | null): string[] | null {
+  if (!value) return null
+  const values = value.split(',').map((item) => item.trim())
+  return values.length ? values : null
+}
+
+export function decodeWorkload(params: URLSearchParams): WorkloadDraft | null {
+  const algorithm = params.get('algorithm')
+  if (!algorithm || !supportedAlgorithms.includes(algorithm as Algorithm)) return null
+
+  const processText = params.get('processes')
+  let processDrafts: ProcessDraft[] | null = null
+
+  if (processText) {
+    try {
+      const parsed = JSON.parse(processText)
+      if (Array.isArray(parsed)) {
+        processDrafts = parsed.map((process) => ({
+          arrivalTime: String(process.arrivalTime),
+          burstTime: String(process.burstTime),
+          priority: String(process.priority),
+        }))
+      }
+    } catch {
+      const rows = processText.split('|')
+      if (rows.every((row) => row.includes(':'))) {
+        processDrafts = rows.map((row) => {
+          const [arrivalTime, burstTime, priority] = row.split(':')
+          return { arrivalTime, burstTime, priority }
+        })
+      }
+    }
+  }
+
+  if (!processDrafts) {
+    const arrivals = splitNumbers(params.get('arrivalTime') ?? params.get('arrivalTimes'))
+    const bursts = splitNumbers(params.get('burstTime') ?? params.get('burstTimes'))
+    const priorities = splitNumbers(params.get('priority') ?? params.get('priorities'))
+    if (arrivals && bursts && priorities && arrivals.length === bursts.length && arrivals.length === priorities.length) {
+      processDrafts = arrivals.map((arrivalTime, index) => ({
+        arrivalTime,
+        burstTime: bursts[index],
+        priority: priorities[index],
+      }))
+    }
+  }
+
+  if (!processDrafts) return null
+
+  const quantum = params.get('quantum') ?? params.get('timeQuantum') ?? '2'
+  const draft: WorkloadDraft = {
+    algorithm: algorithm as Algorithm,
+    processes: processDrafts,
+    timeQuantum: quantum,
+  }
+  return validateWorkload(draft).request ? draft : null
+}
+
 function readInteger(raw: string, min: number, path: string, errors: FieldErrors) {
   const value = Number(raw.trim())
   if (!/^\d+$/.test(raw.trim()) || !Number.isSafeInteger(value) || value < min) {

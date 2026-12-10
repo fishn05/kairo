@@ -227,4 +227,49 @@ describe('SimulatorPage integration', () => {
       SRTF_FIXTURE.response.averages.waitingTime.toFixed(2),
     )
   })
+
+  it('copies and restores a Round Robin link including quantum', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    renderSimulator()
+
+    await user.selectOptions(screen.getByLabelText('Algorithm'), 'rr')
+    await user.clear(screen.getByLabelText('Time quantum'))
+    await user.type(screen.getByLabelText('Time quantum'), '3')
+    await user.click(screen.getByRole('button', { name: 'Copy link' }))
+
+    expect(await screen.findByText('Link copied to clipboard.')).toBeInTheDocument()
+    const copiedUrl = new URL(writeText.mock.calls[0][0])
+    expect(copiedUrl.searchParams.get('algorithm')).toBe('rr')
+    expect(copiedUrl.searchParams.get('quantum')).toBe('3')
+    expect(copiedUrl.searchParams.get('processes')).toContain(':')
+
+    cleanup()
+    renderSimulator([copiedUrl.pathname + copiedUrl.search])
+    expect(screen.getByLabelText('Algorithm')).toHaveValue('rr')
+    expect(screen.getByLabelText('Time quantum')).toHaveValue('3')
+  })
+
+  it('shows malformed URL data by falling back to the default SRTF workload', () => {
+    renderSimulator(['/?algorithm=rr&quantum=3&processes=-1:0:1'])
+    expect(screen.getByLabelText('Algorithm')).toHaveValue('srtf')
+    expect(screen.getByLabelText('P1 Arrival')).toHaveValue('2')
+  })
+
+  it('allows retry after Copy link clipboard rejection', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn()
+      .mockRejectedValueOnce(new Error('Clipboard permission denied'))
+      .mockResolvedValueOnce(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    renderSimulator()
+
+    await user.click(screen.getByRole('button', { name: 'Copy link' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Copy link failed: Clipboard permission denied')
+
+    await user.click(screen.getByRole('button', { name: 'Copy link' }))
+    expect(await screen.findByText('Link copied to clipboard.')).toBeInTheDocument()
+    expect(writeText).toHaveBeenCalledTimes(2)
+  })
 })
