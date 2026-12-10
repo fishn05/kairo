@@ -53,7 +53,7 @@ export function ComparisonPanel({
     <section
       aria-label={label}
       data-testid={`comparison-panel-${side}`}
-      className="flex flex-col border border-line bg-paper p-5 font-mono text-ink"
+      className="flex min-w-0 flex-col border border-line bg-paper p-5 font-mono text-ink"
     >
       {/* Panel header + algorithm controls */}
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
@@ -222,8 +222,13 @@ export function ComparisonPanel({
             </div>
 
             {/* Compact process results table */}
-            <div className="mt-5 overflow-x-auto border-t border-line pt-4">
-              <table className="w-full border-collapse text-left text-[15px]">
+            <div
+              className="mt-5 max-w-full overflow-x-auto border-t border-line pt-4"
+              role="region"
+              aria-label={`${label} process results table`}
+              tabIndex={0}
+            >
+              <table className="w-full min-w-[36rem] border-collapse text-left text-[15px]">
                 <thead>
                   <tr className="border-b border-line text-[13px] font-bold uppercase text-muted">
                     <th className="py-2 pr-2">Proc</th>

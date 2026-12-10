@@ -102,12 +102,46 @@ describe('TimelineChart', () => {
     ).toEqual(['P1@10', 'P2@6', 'P3@14', 'P4@18'])
   })
 
+  it('keeps long timelines wide enough to scroll without compressing second ticks', () => {
+    const longTimeline: TimelineBlock[] = [{ processId: 'P1', start: 0, end: 30 }]
+    const onSeek = vi.fn()
+    const { rerender } = render(
+      <TimelineChart timeline={longTimeline} mode="compact" onSeek={onSeek} />,
+    )
+
+    const scrollRegion = screen.getByRole('region', {
+      name: 'Timeline chart, scroll horizontally to view all time values',
+    })
+    expect(scrollRegion).toHaveClass('overflow-x-auto')
+    expect(screen.getByTestId('timeline-chart').style.minWidth).toBe('max(100%, 1296px)')
+    expect(screen.getByTestId('timeline-scale')).toHaveTextContent('30')
+    expect(screen.getAllByRole('button')).toHaveLength(31)
+
+    rerender(<TimelineChart timeline={longTimeline} mode="expanded" onSeek={onSeek} />)
+    expect(screen.getByTestId('timeline-chart').style.minWidth).toBe('max(100%, 1296px)')
+    expect(screen.getByTestId('timeline-scale')).toHaveTextContent('30')
+  })
+
   it('calls onSeek with the tick time when clicking a second tick', () => {
     const onSeek = vi.fn()
     render(<TimelineChart timeline={srtfTimeline} onSeek={onSeek} />)
 
     fireEvent.click(screen.getByRole('button', { name: '6' }))
     expect(onSeek).toHaveBeenCalledWith(6)
+  })
+
+  it('supports keyboard seeking from the timeline tracks', () => {
+    const onSeek = vi.fn()
+    render(<TimelineChart timeline={srtfTimeline} onSeek={onSeek} playhead={6} />)
+
+    const tracks = screen.getByRole('group', {
+      name: 'Timeline tracks; use arrow keys to seek',
+    })
+    fireEvent.keyDown(tracks, { key: 'ArrowRight' })
+    fireEvent.keyDown(tracks, { key: 'Home' })
+    fireEvent.keyDown(tracks, { key: 'End' })
+
+    expect(onSeek.mock.calls).toEqual([[7], [0], [18]])
   })
 
   it('calls onHoverProcess on block hover and highlights matching blocks while dimming others', () => {

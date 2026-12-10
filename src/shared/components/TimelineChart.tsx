@@ -215,11 +215,18 @@ export function TimelineChart({
 
   return (
     <div
-      className="w-full font-mono text-ink select-none"
-      data-testid="timeline-chart"
-      data-mode={mode}
+      className="w-full min-w-0 overflow-x-auto overscroll-x-contain"
+      role="region"
+      aria-label="Timeline chart, scroll horizontally to view all time values"
+      tabIndex={0}
+      data-testid="timeline-scroll-container"
     >
-      <div className="grid grid-cols-[4rem_minmax(0,1fr)] items-stretch gap-x-3 pr-9">
+      <div
+        className="grid w-full grid-cols-[4rem_minmax(0,1fr)] items-stretch gap-x-3 pr-9 font-mono text-ink select-none"
+        style={{ minWidth: `max(100%, ${totalTime * 40 + 96}px)` }}
+        data-testid="timeline-chart"
+        data-mode={mode}
+      >
         {/* Compact mode: colored end markers sitting right above the CPU bar */}
         {mode === 'compact' && endMarkers.length > 0 && (
           <>
@@ -276,6 +283,30 @@ export function TimelineChart({
           <div
             ref={tracksRef}
             onClick={handleTrackClick}
+            onKeyDown={(event) => {
+              if (!onSeek) return
+              const time = playhead ?? 0
+              if (event.key === 'ArrowLeft') {
+                event.preventDefault()
+                event.stopPropagation()
+                onSeek(Math.max(0, time - 1))
+              } else if (event.key === 'ArrowRight') {
+                event.preventDefault()
+                event.stopPropagation()
+                onSeek(Math.min(totalTime, time + 1))
+              } else if (event.key === 'Home') {
+                event.preventDefault()
+                event.stopPropagation()
+                onSeek(0)
+              } else if (event.key === 'End') {
+                event.preventDefault()
+                event.stopPropagation()
+                onSeek(totalTime)
+              }
+            }}
+            role={onSeek ? 'group' : undefined}
+            aria-label={onSeek ? 'Timeline tracks; use arrow keys to seek' : undefined}
+            tabIndex={onSeek ? 0 : undefined}
             className={`relative flex flex-col gap-1.5 ${onSeek ? 'cursor-pointer' : ''}`}
           >
             {rows.map((row) => {

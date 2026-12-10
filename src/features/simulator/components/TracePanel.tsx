@@ -63,8 +63,16 @@ export function TracePanel({
     if (!response) return
 
     function handleKeyDown(event: KeyboardEvent) {
-      const activeTag = document.activeElement?.tagName
-      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+      const activeElement = document.activeElement
+      const activeTag = activeElement?.tagName
+      if (
+        activeTag === 'INPUT' ||
+        activeTag === 'TEXTAREA' ||
+        activeTag === 'SELECT' ||
+        activeTag === 'BUTTON' ||
+        activeTag === 'A' ||
+        activeElement?.getAttribute('contenteditable') === 'true'
+      ) {
         return
       }
 
@@ -99,7 +107,7 @@ export function TracePanel({
   return (
     <section
       aria-labelledby={titleId}
-      className="border border-line bg-paper px-5 py-4 font-mono text-ink"
+      className="min-w-0 border border-line bg-paper px-5 py-4 font-mono text-ink"
       data-testid="trace-panel"
       data-phase={phase}
     >

@@ -175,7 +175,7 @@ function ComparePageContent({
     'manual-btn inline-flex h-10 items-center gap-2 px-4 text-[15px] text-ink'
 
   return (
-    <main className="mx-auto max-w-[1440px] px-4 pt-8 pb-10 font-mono text-ink sm:px-10">
+    <main className="mx-auto min-w-0 max-w-[1440px] px-4 pt-8 pb-10 font-mono text-ink sm:px-10">
       {/* Page header */}
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
         <h1 className="text-3xl leading-none font-bold tracking-tight sm:text-4xl">
